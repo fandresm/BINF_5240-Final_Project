@@ -1,0 +1,36 @@
+# Settings for rnaseq_analysis.py
+# To analyze another dataset, only change this file.
+
+# --- Input files ---
+counts_file: "for_laptop/salmon.merged.gene_counts.tsv"   # from nf-core/rnaseq
+metadata_file: "for_laptop/sample_metadata.csv"
+gene_id_column: "gene_id"
+gene_name_column: "gene_name"
+sample_column: "sample"
+
+# --- Comparison ---
+group_column: "condition"
+control_group: "Normal"
+test_group: "PDAC"
+
+# --- Cutoffs ---
+min_counts: 10          # remove genes with fewer total reads
+padj_cutoff: 0.05
+log2fc_cutoff: 1
+
+# --- Plots ---
+output_folder: "results"
+pca_top_genes: 500      # most variable genes used for PCA
+heatmap_top_genes: 50   # top DEGs shown in the heatmap
+genes_to_label:         # genes labeled on the volcano plot
+  - MYEOV
+  - KCNN4
+  - FAM83A
+  - S100A16
+  - DDX60L
+  - CXCL2
+
+# --- GSEA ---
+gsea_gene_sets: "KEGG_2021_Human"   # Enrichr library name (needs internet) or a .gmt file
+gsea_permutations: 1000
+gsea_fdr_cutoff: 0.25
