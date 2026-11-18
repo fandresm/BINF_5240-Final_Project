@@ -78,10 +78,9 @@ def get_degs(results, config):
 
 
 def plot_pca(log_expr, metadata, config, out):
-    """PCA of the most variable genes, one dot per sample."""
-    top_genes = log_expr.var(axis=1).sort_values(ascending=False).index[:config["pca_top_genes"]]
+    """PCA on all genes (after low-count filtering), one dot per sample."""
     pca = PCA(n_components=2)
-    pcs = pca.fit_transform(log_expr.loc[top_genes].T)
+    pcs = pca.fit_transform(log_expr.T)          # samples as rows, all genes as columns
     variance = pca.explained_variance_ratio_ * 100
 
     colors = {config["control_group"]: "steelblue", config["test_group"]: "firebrick"}
@@ -96,7 +95,7 @@ def plot_pca(log_expr, metadata, config, out):
     plt.legend()
     plt.xlabel(f"PC1 ({variance[0]:.1f}%)")
     plt.ylabel(f"PC2 ({variance[1]:.1f}%)")
-    plt.title(f"PCA - top {len(top_genes)} most variable genes")
+    plt.title(f"PCA - all {len(log_expr)} genes")
     plt.tight_layout()
     plt.savefig(out + "/pca.png", dpi=300)
     plt.close()

@@ -60,7 +60,7 @@ To analyze a different dataset, edit `config.yaml`; you don't need to change the
 |---|---|---|
 | 1 | `load_data` | Reads counts and metadata, rounds Salmon counts, removes genes with fewer than `min_counts` reads |
 | 2 | `run_deseq2`, `get_degs` | PyDESeq2 (Python version of DESeq2): test vs control, Wald test, Benjamini–Hochberg padj |
-| 3 | `plot_pca` | PCA on the `pca_top_genes` most variable genes (log2 normalized counts) |
+| 3 | `plot_pca` | PCA on all genes that pass filtering (log2 normalized counts) |
 | 4 | `plot_volcano` | log2 fold change vs −log10 padj; DEGs in red/blue; labels `genes_to_label` |
 | 5 | `plot_heatmap` | z-scored expression of the top `heatmap_top_genes` DEGs, clustered |
 | 6 | `run_gsea` | Preranked GSEA (gseapy): all genes ranked by the DESeq2 statistic, tested against `gsea_gene_sets` |

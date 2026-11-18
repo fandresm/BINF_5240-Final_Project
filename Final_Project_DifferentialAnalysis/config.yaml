@@ -2,8 +2,8 @@
 # To analyze another dataset, only change this file.
 
 # --- Input files ---
-counts_file: "for_laptop/salmon.merged.gene_counts.tsv"   # from nf-core/rnaseq
-metadata_file: "for_laptop/sample_metadata.csv"
+counts_file: "/Users/fernandoandres/Desktop/Georgetown/PhD/Fall2026/BINF_5240_Bioinformatics_Computing/Final_Project/Data/for_laptop/salmon.merged.gene_counts.tsv"   # from nf-core/rnaseq
+metadata_file: "/Users/fernandoandres/Desktop/Georgetown/PhD/Fall2026/BINF_5240_Bioinformatics_Computing/Final_Project/Data/for_laptop/sample_metadata.csv"
 gene_id_column: "gene_id"
 gene_name_column: "gene_name"
 sample_column: "sample"
@@ -20,7 +20,6 @@ log2fc_cutoff: 1
 
 # --- Plots ---
 output_folder: "results"
-pca_top_genes: 500      # most variable genes used for PCA
 heatmap_top_genes: 50   # top DEGs shown in the heatmap
 genes_to_label:         # genes labeled on the volcano plot
   - MYEOV
