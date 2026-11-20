@@ -1,21 +1,3 @@
-"""
-rnaseq_analysis.py
-Differential expression analysis of RNA-seq counts from nf-core/rnaseq.
-
-Steps:
-    1. Load the counts and metadata
-    2. Differential expression with PyDESeq2
-    3. PCA
-    4. Volcano plot
-    5. Heatmap of the top DEGs
-    6. GSEA
-
-All settings are in config.yaml.
-Run:  python rnaseq_analysis.py            (uses config.yaml)
-      python rnaseq_analysis.py other.yaml (uses another config file)
-
-Fernando Andres Martin - BINF 5240 Final Project
-"""
 
 import os
 import sys
@@ -26,6 +8,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 import yaml
+from adjustText import adjust_text
 from pydeseq2.dds import DeseqDataSet
 from pydeseq2.ds import DeseqStats
 from sklearn.decomposition import PCA
@@ -89,7 +72,7 @@ def plot_pca(log_expr, metadata, config, out):
     plt.figure(figsize=(6, 5))
     for i, sample in enumerate(log_expr.columns):
         plt.scatter(pcs[i, 0], pcs[i, 1], color=colors[groups[sample]], s=100, edgecolor="black")
-        plt.text(pcs[i, 0], pcs[i, 1], "  " + sample, fontsize=8)
+        plt.text(pcs[i, 0], pcs[i, 1], "  " + sample.replace("_", " "), fontsize=8)
     for name, color in colors.items():                  # legend
         plt.scatter([], [], color=color, label=name)
     plt.legend()
@@ -102,21 +85,64 @@ def plot_pca(log_expr, metadata, config, out):
 
 
 def plot_volcano(results, up, down, config, out):
-    """log2 fold change vs significance; up = red, down = blue."""
-    data = results.dropna(subset=["padj"])
+    """
+    log2 fold change vs significance; up = red, down = blue.
+    Top N DEGs: bold labels stacked in a column beside the plot (up genes on the right,
+    down genes on the left), each connected to its point by a line.
+    Genes of interest: italic labels next to their points.
+    """
+    data = results.dropna(subset=["padj"]).copy()
+    data["y"] = -np.log10(data["padj"])
 
-    plt.figure(figsize=(7, 6))
-    plt.scatter(data["log2FoldChange"], -np.log10(data["padj"]), s=4, color="lightgrey")
+    plt.figure(figsize=(10, 7))
+    plt.scatter(data["log2FoldChange"], data["y"], s=4, color="lightgrey")
     plt.scatter(up["log2FoldChange"], -np.log10(up["padj"]), s=6, color="firebrick",
                 label=f"Up in {config['test_group']} ({len(up)})")
     plt.scatter(down["log2FoldChange"], -np.log10(down["padj"]), s=6, color="steelblue",
                 label=f"Down in {config['test_group']} ({len(down)})")
 
-    for gene in config["genes_to_label"]:
+    # top N DEGs with a gene symbol, most significant first
+    degs = pd.concat([up, down]).sort_values("padj")
+    degs = degs[degs["gene_name"] != degs.index]
+    top = degs.head(config["volcano_top_n"])
+    genes_of_interest = config["genes_of_interest"]
+
+    # --- top DEGs: labels stacked in a column on each side ---
+    x_min, x_max = data["log2FoldChange"].min(), data["log2FoldChange"].max()
+    y_top = data["y"].max()
+    step = y_top / 20                                   # vertical space between labels
+    for side, genes in [("right", top[top["log2FoldChange"] > 0]),
+                        ("left", top[top["log2FoldChange"] < 0])]:
+        label_x = x_max + 1 if side == "right" else x_min - 1
+        for i, (gene_id, row) in enumerate(genes.iterrows()):
+            x, y = row["log2FoldChange"], -np.log10(row["padj"])
+            plt.scatter(x, y, s=40, marker="o", facecolor="none", edgecolor="black")
+            plt.annotate(row["gene_name"], xy=(x, y), xytext=(label_x, y_top - i * step),
+                         ha="left" if side == "right" else "right", va="center",
+                         fontsize=8, fontweight="bold",
+                         fontstyle="italic" if row["gene_name"] in genes_of_interest else "normal",
+                         arrowprops=dict(arrowstyle="-", color="grey", linewidth=0.5))
+    # make room for a label column only on the sides that have labels
+    left_room = 4 if (top["log2FoldChange"] < 0).any() else 0.5
+    right_room = 4 if (top["log2FoldChange"] > 0).any() else 0.5
+    plt.xlim(x_min - left_room, x_max + right_room)
+
+    # --- genes of interest: italic labels next to their points ---
+    labels = []
+    for gene in genes_of_interest:
         row = data[data["gene_name"] == gene]
-        if len(row) > 0:
-            plt.text(row["log2FoldChange"].iloc[0], -np.log10(row["padj"].iloc[0]),
-                     " " + gene, fontsize=8, fontweight="bold")
+        if len(row) == 0 or gene in list(top["gene_name"]):
+            continue
+        x, y = row["log2FoldChange"].iloc[0], row["y"].iloc[0]
+        plt.scatter(x, y, s=40, marker="s", facecolor="none", edgecolor="black")
+        labels.append(plt.text(x, y, gene, fontsize=8, fontstyle="italic"))
+    adjust_text(labels, arrowprops=dict(arrowstyle="-", color="black", linewidth=0.5))
+
+    # legend entries for the two kinds of labels
+    plt.scatter([], [], s=40, marker="o", facecolor="none", edgecolor="black",
+                label=f"Top {config['volcano_top_n']} DEGs (bold)")
+    plt.scatter([], [], s=40, marker="s", facecolor="none", edgecolor="black",
+                label="Genes of interest (italic)")
 
     plt.axhline(-np.log10(config["padj_cutoff"]), linestyle="--", color="black", linewidth=0.8)
     plt.axvline(config["log2fc_cutoff"], linestyle="--", color="black", linewidth=0.8)
@@ -124,7 +150,9 @@ def plot_volcano(results, up, down, config, out):
     plt.xlabel(f"log2 fold change ({config['test_group']} vs {config['control_group']})")
     plt.ylabel("-log10 adjusted p-value")
     plt.title("Volcano plot")
-    plt.legend()
+    legend = plt.legend(fontsize=8, loc="upper left")
+    legend.get_texts()[2].set_fontweight("bold")     # "Top N DEGs (bold)"
+    legend.get_texts()[3].set_fontstyle("italic")    # "Genes of interest (italic)"
     plt.tight_layout()
     plt.savefig(out + "/volcano.png", dpi=300)
     plt.close()

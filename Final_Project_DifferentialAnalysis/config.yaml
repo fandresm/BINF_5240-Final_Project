@@ -21,7 +21,8 @@ log2fc_cutoff: 1
 # --- Plots ---
 output_folder: "results"
 heatmap_top_genes: 50   # top DEGs shown in the heatmap
-genes_to_label:         # genes labeled on the volcano plot
+volcano_top_n: 15       # most significant DEGs labeled in bold on the volcano plot
+genes_of_interest:      # genes labeled in italic on the volcano plot
   - MYEOV
   - KCNN4
   - FAM83A

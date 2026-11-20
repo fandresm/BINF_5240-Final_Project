@@ -6,3 +6,4 @@ scikit-learn
 pyyaml
 pydeseq2>=0.5
 gseapy>=1.1
+adjustText
