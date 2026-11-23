@@ -3,8 +3,7 @@
 BINF 5240 Final Project, Georgetown University, Fernando Andrés Martín
 
 This project re-analyzes public RNA-seq data from **GSE171485** (Wu et al., *BMC Genomics* 2021):
-3 normal pancreas vs 3 pancreatic ductal adenocarcinoma (PDAC) samples. The results are compared
-with the original paper.
+3 normal pancreas vs 3 pancreatic ductal adenocarcinoma (PDAC) samples. 
 
 ## Workflow
 
