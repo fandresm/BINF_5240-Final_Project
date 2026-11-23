@@ -16,7 +16,7 @@ SRR IDs → nf-core/fetchngs → FASTQ files
 1. **Download.** nf-core/fetchngs 1.13.0 downloads the FASTQ files on SDSC Expanse.
 2. **Align and count.** nf-core/rnaseq 3.27.0 trims the reads (Trim Galore), aligns them
    (STAR), counts them (Salmon) and runs QC (MultiQC).
-3. **Analyze.** `rnaseq_analysis.py` runs differential expression and makes the figures.
+3. **Analyze.** `Final_Project_DifferentialAnalysis/rnaseq_analysis.py` runs differential expression and makes the figures.
 
 ## How to run the analysis
 
@@ -26,8 +26,8 @@ python rnaseq_analysis.py              # uses config.yaml
 python rnaseq_analysis.py other.yaml   # or another config file
 ```
 
-All settings are in `config.yaml`: input files, column names, groups, cutoffs and GSEA options.
-To analyze a different dataset, edit `config.yaml`; you don't need to change the code.
+All settings are in `Final_Project_DifferentialAnalysis/config.yaml`: input files, column names, groups, cutoffs and GSEA options.
+To analyze a different dataset, edit `Final_Project_DifferentialAnalysis/config.yaml`; you don't need to change the code.
 
 ### Input
 
@@ -52,7 +52,7 @@ To analyze a different dataset, edit `config.yaml`; you don't need to change the
 | 5 | `plot_heatmap` | z-scored expression of the top `heatmap_top_genes` DEGs, clustered |
 | 6 | `run_gsea` | Preranked GSEA (gseapy): all genes ranked by the DESeq2 statistic, tested against `gsea_gene_sets` |
 
-### Output (in `results/`)
+### Output (in `Final_Project_DifferentialAnalysis/results`)
 
 | File | Content |
 |---|---|
