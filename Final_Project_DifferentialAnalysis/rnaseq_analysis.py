@@ -1,4 +1,19 @@
+"""
+rnaseq_analysis.py
+Differential expression analysis of RNA-seq counts from nf-core/rnaseq.
 
+For each comparison listed in config.yaml (test group vs control group):
+    1. Keep the samples of those two groups and filter low-count genes
+    2. Differential expression with PyDESeq2
+    3. PCA, volcano plot and heatmap of the top DEGs
+    4. GSEA
+Each comparison is saved in its own folder: <output_folder>/<test>_vs_<control>/
+
+Run:  python rnaseq_analysis.py            (uses config.yaml)
+      python rnaseq_analysis.py other.yaml (uses another config file)
+
+Fernando Andres Martin - BINF 5240 Final Project
+"""
 import os
 import sys
 
@@ -28,12 +43,24 @@ def load_data(config):
 
     # Salmon gives decimal counts, DESeq2 needs whole numbers
     counts = counts.round().astype(int)
-
-    # remove genes with very few reads
-    counts = counts[counts.sum(axis=1) >= config["min_counts"]]
     print("Samples:", list(counts.columns))
-    print("Genes after filtering:", len(counts))
+    print("Groups:", metadata[config["group_column"]].value_counts().to_dict())
     return counts, metadata, gene_names
+
+
+def select_samples(counts, metadata, config):
+    """Keep only the samples of the two groups being compared, then remove genes with very few reads."""
+    groups = [config["control_group"], config["test_group"]]
+    for g in groups:
+        if g not in metadata[config["group_column"]].values:
+            sys.exit(f"ERROR: group '{g}' is not in the '{config['group_column']}' column of the metadata")
+
+    metadata = metadata[metadata[config["group_column"]].isin(groups)]
+    counts = counts[metadata.index]
+    counts = counts[counts.sum(axis=1) >= config["min_counts"]]
+    print(f"Samples: {list(counts.columns)}")
+    print(f"Genes after filtering: {len(counts)}")
+    return counts, metadata
 
 
 def run_deseq2(counts, metadata, gene_names, config):
@@ -226,29 +253,38 @@ def main():
     config_file = sys.argv[1] if len(sys.argv) > 1 else "config.yaml"
     with open(config_file) as f:
         config = yaml.safe_load(f)
-    out = config["output_folder"]
-    os.makedirs(out, exist_ok=True)
+    all_counts, all_metadata, gene_names = load_data(config)
 
-    counts, metadata, gene_names = load_data(config)
+    # run the whole analysis once per comparison in the config
+    for test, control in config["comparisons"]:
+        print(f"\n===== {test} vs {control} =====")
 
-    # 2. differential expression
-    results, dds = run_deseq2(counts, metadata, gene_names, config)
-    up, down = get_degs(results, config)
-    results.to_csv(out + "/deseq2_all_genes.csv")
-    pd.concat([up, down]).to_csv(out + "/deseq2_significant_genes.csv")
+        # copy of the settings with this comparison's groups, so the functions below stay the same
+        comparison = dict(config, test_group=test, control_group=control)
+        out = os.path.join(config["output_folder"], f"{test}_vs_{control}")
+        os.makedirs(out, exist_ok=True)
 
-    # normalized expression for the plots: log2(normalized counts + 1)
-    normalized = pd.DataFrame(dds.layers["normed_counts"],
-                              index=dds.obs_names, columns=dds.var_names).T
-    log_expr = np.log2(normalized + 1)
+        counts, metadata = select_samples(all_counts, all_metadata, comparison)
 
-    # 3-6. figures and pathways
-    plot_pca(log_expr, metadata, config, out)
-    plot_volcano(results, up, down, config, out)
-    plot_heatmap(log_expr, up, down, metadata, config, out)
-    run_gsea(results, config, out)
+        # 2. differential expression
+        results, dds = run_deseq2(counts, metadata, gene_names, comparison)
+        up, down = get_degs(results, comparison)
+        results.to_csv(out + "/deseq2_all_genes.csv")
+        pd.concat([up, down]).to_csv(out + "/deseq2_significant_genes.csv")
 
-    print("\nDone! Results are in:", out)
+        # normalized expression for the plots: log2(normalized counts + 1)
+        normalized = pd.DataFrame(dds.layers["normed_counts"],
+                                  index=dds.obs_names, columns=dds.var_names).T
+        log_expr = np.log2(normalized + 1)
+
+        # 3-6. figures and pathways
+        plot_pca(log_expr, metadata, comparison, out)
+        plot_volcano(results, up, down, comparison, out)
+        plot_heatmap(log_expr, up, down, metadata, comparison, out)
+        run_gsea(results, comparison, out)
+        print("Results are in:", out)
+
+    print("\nDone!")
 
 
 if __name__ == "__main__":

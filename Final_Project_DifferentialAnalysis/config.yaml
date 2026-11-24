@@ -8,10 +8,13 @@ gene_id_column: "gene_id"
 gene_name_column: "gene_name"
 sample_column: "sample"
 
-# --- Comparison ---
-group_column: "condition"
-control_group: "Normal"
-test_group: "PDAC"
+# --- Comparisons ---
+group_column: "condition"   # metadata column with the groups
+comparisons:                # one line per comparison: [test group, control group]
+  - ["PDAC", "Normal"]
+# with more conditions, add more lines, e.g.:
+#  - ["Pancreatitis", "Normal"]
+#  - ["PDAC", "Pancreatitis"]
 
 # --- Cutoffs ---
 min_counts: 10          # remove genes with fewer total reads

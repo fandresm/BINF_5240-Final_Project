@@ -26,8 +26,20 @@ python rnaseq_analysis.py              # uses config.yaml
 python rnaseq_analysis.py other.yaml   # or another config file
 ```
 
-All settings are in `Final_Project_DifferentialAnalysis/config.yaml`: input files, column names, groups, cutoffs and GSEA options.
+All settings are in `Final_Project_DifferentialAnalysis/config.yaml`: input files, column names, comparisons, cutoffs and GSEA options.
 To analyze a different dataset, edit `Final_Project_DifferentialAnalysis/config.yaml`; you don't need to change the code.
+
+### Comparisons (two or more conditions)
+
+Each comparison is one line in `config.yaml`: `[test group, control group]`. The script runs the full
+analysis once per line, using only the samples of those two groups.
+
+```yaml
+group_column: "condition"
+comparisons:
+  - ["PDAC", "Normal"]
+  - ["Pancreatitis", "Normal"]     # add more lines for more conditions
+```
 
 ### Input
 
@@ -45,14 +57,14 @@ To analyze a different dataset, edit `Final_Project_DifferentialAnalysis/config.
 
 | Step | Function | What it does |
 |---|---|---|
-| 1 | `load_data` | Reads counts and metadata, rounds Salmon counts, removes genes with fewer than `min_counts` reads |
+| 1 | `load_data`, `select_samples` | Reads counts and metadata and rounds Salmon counts; for each comparison keeps the two groups' samples and removes genes with fewer than `min_counts` reads |
 | 2 | `run_deseq2`, `get_degs` | PyDESeq2 (Python version of DESeq2): test vs control, Wald test, Benjamini–Hochberg padj |
 | 3 | `plot_pca` | PCA on all genes that pass filtering (log2 normalized counts) |
 | 4 | `plot_volcano` | log2 fold change vs −log10 padj; DEGs in red/blue; top `volcano_top_n` DEGs labeled in bold, `genes_of_interest` in italic |
 | 5 | `plot_heatmap` | z-scored expression of the top `heatmap_top_genes` DEGs, clustered |
 | 6 | `run_gsea` | Preranked GSEA (gseapy): all genes ranked by the DESeq2 statistic, tested against `gsea_gene_sets` |
 
-### Output (in `Final_Project_DifferentialAnalysis/results`)
+### Output (one folder per comparison, e.g. `Final_Project_DifferentialAnalysis/results/PDAC_vs_Normal`)
 
 | File | Content |
 |---|---|
