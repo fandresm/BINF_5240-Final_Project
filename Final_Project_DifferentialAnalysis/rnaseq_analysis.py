@@ -1,19 +1,3 @@
-"""
-rnaseq_analysis.py
-Differential expression analysis of RNA-seq counts from nf-core/rnaseq.
-
-For each comparison listed in config.yaml (test group vs control group):
-    1. Keep the samples of those two groups and filter low-count genes
-    2. Differential expression with PyDESeq2
-    3. PCA, volcano plot and heatmap of the top DEGs
-    4. GSEA
-Each comparison is saved in its own folder: <output_folder>/<test>_vs_<control>/
-
-Run:  python rnaseq_analysis.py            (uses config.yaml)
-      python rnaseq_analysis.py other.yaml (uses another config file)
-
-Fernando Andres Martin - BINF 5240 Final Project
-"""
 import os
 import sys
 
@@ -30,18 +14,18 @@ from sklearn.decomposition import PCA
 
 
 def load_data(config):
-    """Read the counts and metadata. Returns counts (genes x samples), metadata and gene names."""
+    #Read the counts and metadata. Returns counts (genes x samples), metadata and gene names
     counts = pd.read_csv(config["counts_file"], sep=None, engine="python", index_col=config["gene_id_column"])
     metadata = pd.read_csv(config["metadata_file"], index_col=config["sample_column"])
 
-    # keep gene symbols to use in the plots, then remove that column
+    #keep gene names to use in the plots, then remove that column
     gene_names = counts[config["gene_name_column"]]
     counts = counts.drop(columns=config["gene_name_column"])
 
-    # same sample order in both tables
+    #same sample order in both tables
     counts = counts[metadata.index]
 
-    # Salmon gives decimal counts, DESeq2 needs whole numbers
+    #salmon gives decimal counts and DESeq2 needs whole numbers
     counts = counts.round().astype(int)
     print("Samples:", list(counts.columns))
     print("Groups:", metadata[config["group_column"]].value_counts().to_dict())
@@ -49,7 +33,7 @@ def load_data(config):
 
 
 def select_samples(counts, metadata, config):
-    """Keep only the samples of the two groups being compared, then remove genes with very few reads."""
+    #Keep only the samples of the two groups being compared, then remove genes with very few reads
     groups = [config["control_group"], config["test_group"]]
     for g in groups:
         if g not in metadata[config["group_column"]].values:
@@ -64,7 +48,7 @@ def select_samples(counts, metadata, config):
 
 
 def run_deseq2(counts, metadata, gene_names, config):
-    """Compare test_group vs control_group. Returns the results table and the DESeq2 object."""
+    #Compare test  vs control. Returns the results table and the DESeq2 object
     group = config["group_column"]
     dds = DeseqDataSet(counts=counts.T, metadata=metadata, design="~" + group)
     dds.deseq2()
@@ -78,7 +62,7 @@ def run_deseq2(counts, metadata, gene_names, config):
 
 
 def get_degs(results, config):
-    """Genes that pass the padj and log2 fold change cutoffs."""
+    #Genes that pass the padj and log2 fold change cutoffs
     significant = results["padj"] < config["padj_cutoff"]
     up = results[significant & (results["log2FoldChange"] > config["log2fc_cutoff"])]
     down = results[significant & (results["log2FoldChange"] < -config["log2fc_cutoff"])]
@@ -88,7 +72,7 @@ def get_degs(results, config):
 
 
 def plot_pca(log_expr, metadata, config, out):
-    """PCA on all genes (after low-count filtering), one dot per sample."""
+    #PCA on all genes (after low count filtering), one dot per sample
     pca = PCA(n_components=2)
     pcs = pca.fit_transform(log_expr.T)          # samples as rows, all genes as columns
     variance = pca.explained_variance_ratio_ * 100
@@ -112,11 +96,8 @@ def plot_pca(log_expr, metadata, config, out):
 
 
 def plot_volcano(results, up, down, config, out):
-    """
-    log2 fold change vs significance; up = red, down = blue.
-    Top N up and top N down DEGs: bold labels stacked in a column beside the plot
-    (up genes on the right, down genes on the left), each connected to its point by a line.
-    Genes of interest: italic labels next to their points.
+    """log2 fold change vs significance; up = red, down = blue.
+    Labels: top N up and top N down DEGs in bold (circles), genes of interest in italic (squares).
     """
     data = results.dropna(subset=["padj"]).copy()
     data["y"] = -np.log10(data["padj"])
@@ -128,56 +109,29 @@ def plot_volcano(results, up, down, config, out):
     plt.scatter(down["log2FoldChange"], -np.log10(down["padj"]), s=6, color="steelblue",
                 label=f"Down in {config['test_group']} ({len(down)})")
 
-    # top N up and top N down DEGs with a gene symbol, most significant first
+    # top N up and top N down DEGs (skipping genes without a gene symbol)
     n = config["volcano_top_n"]
-    top_up = up[up["gene_name"] != up.index].sort_values("padj").head(n)
-    top_down = down[down["gene_name"] != down.index].sort_values("padj").head(n)
-    top = pd.concat([top_up, top_down])
+    top_up = up[up["gene_name"] != up.index].sort_values("padj")["gene_name"].head(n)
+    top_down = down[down["gene_name"] != down.index].sort_values("padj")["gene_name"].head(n)
+    top_genes = list(top_up) + list(top_down)
     genes_of_interest = config["genes_of_interest"]
 
-    # --- top DEGs: labels stacked in a column on each side ---
-    x_min, x_max = data["log2FoldChange"].min(), data["log2FoldChange"].max()
-    y_top = data["y"].max()
-    step = y_top / 20                                   # vertical space between labels
-    floor = -np.log10(config["padj_cutoff"]) + step        # lowest allowed label position
-    for side, genes in [("right", top_up), ("left", top_down)]:
-        label_x = x_max + 1 if side == "right" else x_min - 1
-
-        # each label starts at the height of its gene and is pushed down
-        # only as much as needed so it doesn't overlap the label above it
-        label_y = []
-        for y in -np.log10(genes["padj"]):
-            if label_y:
-                y = min(y, label_y[-1] - step)
-            label_y.append(y)
-        # if the column ran below the floor, push it back up from the bottom
-        for i in reversed(range(len(label_y))):
-            lower = floor if i == len(label_y) - 1 else label_y[i + 1] + step
-            label_y[i] = max(label_y[i], lower)
-
-        for i, (gene_id, row) in enumerate(genes.iterrows()):
-            x, y = row["log2FoldChange"], -np.log10(row["padj"])
-            plt.scatter(x, y, s=40, marker="o", facecolor="none", edgecolor="black")
-            plt.annotate(row["gene_name"], xy=(x, y), xytext=(label_x, label_y[i]),
-                         ha="left" if side == "right" else "right", va="center",
-                         fontsize=8, fontweight="bold",
-                         fontstyle="italic" if row["gene_name"] in genes_of_interest else "normal",
-                         arrowprops=dict(arrowstyle="-", color="grey", linewidth=0.5))
-    # make room for a label column only on the sides that have labels
-    left_room = 4 if len(top_down) > 0 else 0.5
-    right_room = 4 if len(top_up) > 0 else 0.5
-    plt.xlim(x_min - left_room, x_max + right_room)
-
-    # --- genes of interest: italic labels next to their points ---
+    # one label per gene: bold for top DEGs, italic for genes of interest
+    to_label = top_genes + [gene for gene in genes_of_interest if gene not in top_genes]
     labels = []
-    for gene in genes_of_interest:
+    for gene in to_label:
         row = data[data["gene_name"] == gene]
-        if len(row) == 0 or gene in list(top["gene_name"]):
+        if len(row) == 0:
             continue
         x, y = row["log2FoldChange"].iloc[0], row["y"].iloc[0]
-        plt.scatter(x, y, s=40, marker="s", facecolor="none", edgecolor="black")
-        labels.append(plt.text(x, y, gene, fontsize=8, fontstyle="italic"))
-    adjust_text(labels, arrowprops=dict(arrowstyle="-", color="black", linewidth=0.5))
+        marker = "o" if gene in top_genes else "s"
+        plt.scatter(x, y, s=40, marker=marker, facecolor="none", edgecolor="black")
+        labels.append(plt.text(x, y, gene, fontsize=8,
+                               fontweight="bold" if gene in top_genes else "normal",
+                               fontstyle="italic" if gene in genes_of_interest else "normal"))
+
+    # move the labels so they don't overlap, with a thin line back to each point
+    adjust_text(labels, arrowprops=dict(arrowstyle="-", color="grey", linewidth=0.5))
 
     # legend entries for the two kinds of labels
     plt.scatter([], [], s=40, marker="o", facecolor="none", edgecolor="black",
