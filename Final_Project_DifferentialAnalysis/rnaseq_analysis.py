@@ -14,7 +14,7 @@ from sklearn.decomposition import PCA
 
 
 def load_data(config):
-    #Read the counts and metadata. Returns counts (genes x samples), metadata and gene names
+    #read the counts and metadata --> returns counts (genes x samples), metadata and gene names
     counts = pd.read_csv(config["counts_file"], sep=None, engine="python", index_col=config["gene_id_column"])
     metadata = pd.read_csv(config["metadata_file"], index_col=config["sample_column"])
 
@@ -33,7 +33,7 @@ def load_data(config):
 
 
 def select_samples(counts, metadata, config):
-    #Keep only the samples of the two groups being compared, then remove genes with very few reads
+    #keep only the samples of the two groups being compared (also remove genes with very few reads)
     groups = [config["control_group"], config["test_group"]]
     for g in groups:
         if g not in metadata[config["group_column"]].values:
@@ -48,7 +48,7 @@ def select_samples(counts, metadata, config):
 
 
 def run_deseq2(counts, metadata, gene_names, config):
-    #Compare test  vs control. Returns the results table and the DESeq2 object
+    #compare test  vs control --> returns the results table and the DESeq2 object
     group = config["group_column"]
     dds = DeseqDataSet(counts=counts.T, metadata=metadata, design="~" + group)
     dds.deseq2()
@@ -62,7 +62,7 @@ def run_deseq2(counts, metadata, gene_names, config):
 
 
 def get_degs(results, config):
-    #Genes that pass the padj and log2 fold change cutoffs
+    #genes that pass the padj and log2 fold change cutoffs
     significant = results["padj"] < config["padj_cutoff"]
     up = results[significant & (results["log2FoldChange"] > config["log2fc_cutoff"])]
     down = results[significant & (results["log2FoldChange"] < -config["log2fc_cutoff"])]
@@ -72,7 +72,7 @@ def get_degs(results, config):
 
 
 def plot_pca(log_expr, metadata, config, out):
-    #PCA on all genes (after low count filtering), one dot per sample
+    #PCA on all genes - one dot per sample
     pca = PCA(n_components=2)
     pcs = pca.fit_transform(log_expr.T)          # samples as rows, all genes as columns
     variance = pca.explained_variance_ratio_ * 100
@@ -96,9 +96,9 @@ def plot_pca(log_expr, metadata, config, out):
 
 
 def plot_volcano(results, up, down, config, out):
-    """log2 fold change vs significance; up = red, down = blue.
-    Labels: top N up and top N down DEGs in bold (circles), genes of interest in italic (squares).
-    """
+    #log2 fold change vs significance (up = red, down = blue)
+    #Labels: top N up and top N down DEGs in bold (circles), genes of interest in italic (squares)
+
     data = results.dropna(subset=["padj"]).copy()
     data["y"] = -np.log10(data["padj"])
 
@@ -116,7 +116,7 @@ def plot_volcano(results, up, down, config, out):
     top_genes = list(top_up) + list(top_down)
     genes_of_interest = config["genes_of_interest"]
 
-    # one label per gene: bold for top DEGs, italic for genes of interest
+    # one label per gene
     to_label = top_genes + [gene for gene in genes_of_interest if gene not in top_genes]
     labels = []
     for gene in to_label:
@@ -146,15 +146,15 @@ def plot_volcano(results, up, down, config, out):
     plt.ylabel("-log10 adjusted p-value")
     plt.title("Volcano plot")
     legend = plt.legend(fontsize=8, loc="upper center")
-    legend.get_texts()[2].set_fontweight("bold")     # "Top N up and down DEGs (bold)"
-    legend.get_texts()[3].set_fontstyle("italic")    # "Genes of interest (italic)"
+    legend.get_texts()[2].set_fontweight("bold")     # Top N up and down DEGs (bold)
+    legend.get_texts()[3].set_fontstyle("italic")    # Genes of interest (italic)
     plt.tight_layout()
     plt.savefig(out + "/volcano.png", dpi=300)
     plt.close()
 
 
 def plot_heatmap(log_expr, up, down, metadata, config, out):
-    """Heatmap of the top DEGs, z-scored per gene."""
+    # heatmap of the top DEGs, z-scored per gene
     degs = pd.concat([up, down]).sort_values("padj")
     top = degs.index[:config["heatmap_top_genes"]]
 
@@ -172,7 +172,7 @@ def plot_heatmap(log_expr, up, down, metadata, config, out):
 
 
 def run_gsea(results, config, out):
-    """GSEA preranked: all genes ranked by the DESeq2 Wald statistic (no cutoff needed)."""
+    #GSEA --> all genes ranked by the DESeq2 Wald statistic
     ranking = results.dropna(subset=["stat", "gene_name"]).drop_duplicates("gene_name")
     ranking = ranking.set_index("gene_name")["stat"].sort_values(ascending=False)
 
@@ -185,7 +185,7 @@ def run_gsea(results, config, out):
     table = table.sort_values("NES", ascending=False)
     table.to_csv(out + "/gsea_results.csv", index=False)
 
-    # bar plot of the significant pathways (top 10 up and top 10 down)
+    # bar plot of the significant pathways (top 10 up and down)
     significant = table[table["FDR q-val"] < config["gsea_fdr_cutoff"]]
     top = pd.concat([significant.head(10), significant.tail(10)]).drop_duplicates("Term")
     top = top.sort_values("NES")
@@ -203,7 +203,7 @@ def run_gsea(results, config, out):
 
 
 def main():
-    # 1. settings and data
+    # settings and data
     config_file = sys.argv[1] if len(sys.argv) > 1 else "config.yaml"
     with open(config_file) as f:
         config = yaml.safe_load(f)
@@ -213,14 +213,14 @@ def main():
     for test, control in config["comparisons"]:
         print(f"\n===== {test} vs {control} =====")
 
-        # copy of the settings with this comparison's groups, so the functions below stay the same
+        # copy of the settings with this comparison's groups
         comparison = dict(config, test_group=test, control_group=control)
         out = os.path.join(config["output_folder"], f"{test}_vs_{control}")
         os.makedirs(out, exist_ok=True)
 
         counts, metadata = select_samples(all_counts, all_metadata, comparison)
 
-        # 2. differential expression
+        # differential expression
         results, dds = run_deseq2(counts, metadata, gene_names, comparison)
         up, down = get_degs(results, comparison)
         results.to_csv(out + "/deseq2_all_genes.csv")
@@ -231,7 +231,7 @@ def main():
                                   index=dds.obs_names, columns=dds.var_names).T
         log_expr = np.log2(normalized + 1)
 
-        # 3-6. figures and pathways
+        # figures and pathways
         plot_pca(log_expr, metadata, comparison, out)
         plot_volcano(results, up, down, comparison, out)
         plot_heatmap(log_expr, up, down, metadata, comparison, out)
